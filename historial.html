@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Truco · Historial</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #14432f; color: #f4efe2; font-size: 14px; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; } a { color: #ffd97a; }
+  article { background: #0f3324; border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+  article.marcada { outline: 2px solid #ffd97a; }
+  h2 { font-size: 14px; font-weight: 600; }
+  .manos { display: flex; gap: 20px; flex-wrap: wrap; }
+  .manos div { display: flex; gap: 4px; align-items: center; }
+  .carta { width: 44px; aspect-ratio: 208 / 319; border-radius: 3px; background: url(baraja.png) no-repeat; background-size: 1200% 500%; }
+  ol { list-style: none; display: grid; gap: 3px; }
+  li small { display: block; color: #9fc4ae; padding-left: 16px; }
+  li.r { color: #ffd97a; }
+  form { display: flex; gap: 6px; }
+  input[type=text] { flex: 1; min-width: 0; font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid #ffffff44; background: #14432f; color: inherit; }
+  button { font: inherit; font-weight: 600; padding: 6px 12px; border-radius: 6px; border: 0; background: #f4efe2; color: #14432f; cursor: pointer; }
+  .nota { color: #ffd97a; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Historial de manos</h1>
+    <label><input type="checkbox" id="solo"> solo las anotadas</label>
+    <a href="./">Volver al juego</a>
+  </header>
+  <div id="lista"></div>
+</main>
+<script src="web.js"></script>
+<script>
+const FILAS = { oro: 0, copa: 1, espada: 2, basto: 3 };
+const $ = id => document.getElementById(id);
+let datos = { manos: [], marcas: [] };
+
+function el(tipo, texto, clase) {
+  const e = document.createElement(tipo);
+  if (texto !== undefined) e.textContent = texto;
+  if (clase) e.className = clase;
+  return e;
+}
+function carta(c) {
+  const e = el('div', undefined, 'carta');
+  e.style.backgroundPosition = `${(c.n - 1) / 11 * 100}% ${FILAS[c.p] / 4 * 100}%`;
+  e.title = c.n + ' de ' + c.p;
+  e.setAttribute('role', 'img');
+  e.setAttribute('aria-label', e.title);
+  return e;
+}
+
+// Qué probabilidad le daba la IA a cada cosa en esa decisión.
+function detalle(ia) {
+  if (!ia.p.length) return 'el solver no respondió: decidió una regla fija';
+  const opciones = [...ia.p].sort((a, b) => b[1] - a[1]).filter(o => o[1] >= 0.005)
+    .map(o => o[0] + ' ' + Math.round(o[1] * 100) + ' %').join(' · ');
+  return opciones + (ia.completa ? '' : ' (cálculo preliminar, se cortó por tiempo)');
+}
+
+function tarjeta(m, notas) {
+  const a = el('article', undefined, notas.length ? 'marcada' : '');
+  const hora = new Date(m.id).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+  a.append(el('h2', `${hora} · Vos ${m.antes[0]} - IA ${m.antes[1]} → ${m.despues[0]} - ${m.despues[1]} · ${m.mano === 'yo' ? 'eras mano' : 'la IA era mano'}`));
+  const manos = el('div', undefined, 'manos');
+  for (const [quien, cartas] of [['Vos', m.yo], ['IA', m.ia]]) {
+    const d = el('div');
+    d.append(el('span', quien), ...cartas.map(carta));
+    manos.append(d);
+  }
+  const lista = el('ol');
+  for (const p of m.pasos) {
+    const li = el('li', p.de === 2 ? p.texto : (p.de === 0 ? 'Vos: ' : 'IA: ') + p.texto, p.de === 2 ? 'r' : '');
+    if (p.ia) li.append(el('small', detalle(p.ia)));
+    lista.append(li);
+  }
+  a.append(manos, lista, ...notas.map(n => el('p', '⚑ ' + (n || 'anotada'), 'nota')));
+
+  const f = el('form'), texto = el('input'), boton = el('button', 'Anotar');
+  texto.type = 'text'; texto.maxLength = 300; texto.placeholder = '¿Qué te pareció raro?';
+  texto.setAttribute('aria-label', 'Nota sobre esta mano');
+  f.append(texto, boton);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const ruta = `/marcar/${m.id}/${encodeURIComponent(texto.value)}`;
+    if (window.juegoLocal) await window.juegoLocal(ruta);
+    else await fetch(ruta, { method: 'POST', headers: { 'X-Truco': '1' } });
+    cargar();
+  };
+  a.append(f);
+  return a;
+}
+
+function dibujar() {
+  const notas = {};
+  for (const n of datos.marcas) (notas[n.id] ||= []).push(n.nota);
+  const manos = [...datos.manos].reverse().filter(m => !$('solo').checked || notas[m.id]);
+  const lista = $('lista');
+  lista.style.display = 'grid';
+  lista.style.gap = '12px';
+  lista.replaceChildren(...manos.map(m => tarjeta(m, notas[m.id] || [])));
+  if (!manos.length) lista.append(el('p', 'Todavía no hay manos para mostrar. Se guardan al terminar cada una.'));
+}
+
+async function cargar() {
+  datos = window.juegoLocal ? await window.juegoLocal('/historial.json')
+    : await (await fetch('/historial.json')).json();
+  dibujar();
+}
+$('solo').onchange = dibujar;
+cargar();
+</script>
+</body>
+</html>

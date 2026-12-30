@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Truco</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #14432f; color: #f4efe2; min-height: 100vh; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) 240px; }
+  header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .marcador { display: flex; gap: 18px; font-size: 15px; }
+  .marcador b { font-size: 30px; font-variant-numeric: tabular-nums; margin-left: 6px; }
+  .mesa { display: grid; gap: 12px; }
+  .fila { display: flex; justify-content: center; gap: 10px; min-height: 154px; align-items: center; flex-wrap: wrap; }
+  /* Todas las cartas salen de una sola imagen: 12 columnas (número) por 5 filas (palo y dorso). */
+  .carta { width: 100px; aspect-ratio: 208 / 319; flex: none; border: 0; border-radius: 7px;
+           background: url(baraja.png) no-repeat; background-size: 1200% 500%; }
+  button.carta:enabled { cursor: pointer; box-shadow: 0 3px 0 #00000055; }
+  button.carta:enabled:hover, button.carta:focus-visible { transform: translateY(-6px); }
+  button.carta:disabled { opacity: .8; }
+  .dorso { background-position: 9.0909% 100%; }
+  .hueco { background: none; border: 2px dashed #ffffff30; }
+  .bazas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: #0f3324; border-radius: 12px; padding: 12px; }
+  .baza { display: grid; gap: 6px; justify-items: center; }
+  .baza .carta { width: 80px; }
+  .baza small { min-height: 1.3em; color: #cfe3d6; }
+  .botones { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; min-height: 42px; }
+  .botones button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px; border: 0; cursor: pointer; background: #f4efe2; color: #14432f; }
+  .botones button.mazo { background: transparent; color: #f4efe2; border: 1px solid #ffffff55; }
+  .estado { text-align: center; min-height: 1.4em; font-size: 17px; }
+  aside { background: #0f3324; border-radius: 12px; padding: 12px; font-size: 14px; max-height: 560px; overflow: auto; }
+  aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #9fc4ae; margin-bottom: 8px; }
+  aside p { padding: 3px 0; } aside p.r { color: #ffd97a; border-top: 1px solid #ffffff22; }
+  footer { grid-column: 1 / -1; font-size: 12px; color: #9fc4ae; text-align: center; }
+  footer a { color: inherit; }
+  header a { color: #ffd97a; margin-right: 10px; }
+  #anotar { display: grid; gap: 6px; margin-top: 12px; }
+  #anotar input, #anotar button { font: inherit; padding: 6px 8px; border-radius: 6px; }
+  #anotar input { background: #14432f; color: inherit; border: 1px solid #ffffff44; min-width: 0; }
+  #anotar button { background: #f4efe2; color: #14432f; border: 0; font-weight: 600; cursor: pointer; }
+  header button { font: inherit; background: none; color: #cfe3d6; border: 1px solid #ffffff44; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  @media (max-width: 660px) { main { grid-template-columns: minmax(0, 1fr); } .carta { width: 80px; } .baza .carta { width: 66px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="marcador"><span>Vos<b id="p0">0</b></span><span>IA<b id="p1">0</b></span></div>
+    <span id="mano"></span>
+    <span><a href="historial.html">Historial</a> <button id="nueva">Partida nueva</button></span>
+  </header>
+  <section class="mesa">
+    <div class="fila" id="rival"></div>
+    <div class="bazas" id="bazas"></div>
+    <div class="estado" id="estado" aria-live="polite"></div>
+    <div class="fila" id="mias"></div>
+    <div class="botones" id="botones"></div>
+  </section>
+  <aside>
+    <h2>La mano</h2><div id="registro"></div>
+    <form id="anotar">
+      <input id="nota" type="text" maxlength="300" placeholder="¿Algo raro en esta mano?" aria-label="Nota sobre esta mano">
+      <button>Anotar</button>
+    </form>
+    <p id="aviso" aria-live="polite"></p>
+  </aside>
+  <footer>A 30 puntos, sin flor. Estrategia de la IA: truco-solver, © 2026 ivoelbert (licencia MIT).
+    Cartas: <a href="https://commons.wikimedia.org/wiki/File:Baraja_espa%C3%B1ola_completa.png" target="_blank" rel="noopener">baraja española de Basquetteur</a>,
+    <a href="https://creativecommons.org/licenses/by-sa/3.0/deed.es" target="_blank" rel="noopener">CC BY-SA 3.0</a>.</footer>
+</main>
+<script src="web.js"></script>
+<script src="sonido.js"></script><!-- sonido temporal -->
+<script>
+const FILAS = { oro: 0, copa: 1, espada: 2, basto: 3 };
+const CANTOS = { envido: 'Envido', real: 'Real envido', falta: 'Falta envido', truco: 'Truco', retruco: 'Retruco',
+                 vale4: 'Vale cuatro', quiero: 'Quiero', noquiero: 'No quiero', mazo: 'Irse al mazo' };
+const $ = id => document.getElementById(id);
+let ocupado = false;
+let manoActual = null;
+
+function carta(c, etiqueta = 'div') {
+  const e = document.createElement(etiqueta);
+  e.className = 'carta';
+  e.style.backgroundPosition = `${(c.n - 1) / 11 * 100}% ${FILAS[c.p] / 4 * 100}%`;
+  e.title = c.n + ' de ' + c.p;
+  e.setAttribute('aria-label', e.title);
+  if (etiqueta === 'div') e.setAttribute('role', 'img');
+  return e;
+}
+function vacia(clase) { const e = document.createElement('div'); e.className = 'carta ' + clase; return e; }
+
+function dibujar(s) {
+  if (s.id !== manoActual) { manoActual = s.id; $('nota').value = ''; $('aviso').textContent = ''; }
+  $('p0').textContent = s.marcador[0];
+  $('p1').textContent = s.marcador[1];
+  $('mano').textContent = (s.soyMano ? 'Sos mano' : 'La IA es mano') + ' · tenés ' + s.misTantos + ' de envido';
+
+  const rival = s.cartasIA ? s.cartasIA.map(c => carta(c)) : Array.from({ length: s.restanIA }, () => vacia('dorso'));
+  $('rival').replaceChildren(...rival);
+
+  $('bazas').replaceChildren(...s.bazas.map((b, i) => {
+    const d = document.createElement('div');
+    d.className = 'baza';
+    const gana = { yo: 'la ganás vos', ia: 'la gana la IA', parda: 'parda' }[b.gana] || (i + 1) + 'ª';
+    d.append(b.ia ? carta(b.ia) : vacia('hueco'), b.yo ? carta(b.yo) : vacia('hueco'));
+    const t = document.createElement('small'); t.textContent = gana; d.append(t);
+    return d;
+  }));
+
+  $('mias').replaceChildren(...s.mias.map((m, i) => {
+    if (m.usada) return vacia('hueco');
+    const b = carta(m.carta, 'button');
+    b.disabled = ocupado || !s.acciones.includes('carta' + i);
+    b.onclick = () => mandar('/jugar/carta' + i);
+    return b;
+  }));
+
+  const botones = Object.keys(CANTOS).filter(a => s.acciones.includes(a)).map(a => {
+    const b = document.createElement('button');
+    b.textContent = CANTOS[a];
+    b.className = a === 'mazo' ? 'mazo' : '';
+    b.onclick = () => mandar('/jugar/' + a);
+    return b;
+  });
+  if (s.terminada) {
+    const b = document.createElement('button');
+    b.textContent = s.ganador ? 'Jugar de nuevo' : 'Siguiente mano';
+    b.onclick = () => mandar(s.ganador ? '/nueva' : '/siguiente');
+    botones.push(b);
+  }
+  $('botones').replaceChildren(...botones);
+
+  const ultimo = [...s.registro].reverse().find(r => r.de === 1);
+  let texto = 'Tu turno.';
+  if (ultimo) texto = 'IA: ' + ultimo.texto + ' — tu turno.';
+  if (s.turno === 'ia') texto = 'La IA está pensando…';
+  if (s.terminada) texto = s.ganador ? (s.ganador === 'yo' ? '¡Ganaste el partido!' : 'La IA ganó el partido.') : 'Terminó la mano.';
+  $('estado').textContent = texto;
+
+  $('registro').replaceChildren(...s.registro.map(r => {
+    const p = document.createElement('p');
+    p.textContent = r.de === 2 ? r.texto : (r.de === 0 ? 'Vos: ' : 'IA: ') + r.texto;
+    p.className = r.de === 2 ? 'r' : '';
+    return p;
+  }));
+  window.sonido?.(s);   // sonido temporal
+}
+
+// En la versión web no hay servidor: `juegoLocal` (web.js) juega dentro del navegador.
+async function pedir(ruta) {
+  if (window.juegoLocal) return window.juegoLocal(ruta);
+  const r = await fetch(ruta, ruta === '/estado' ? {} : { method: 'POST', headers: { 'X-Truco': '1' } });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+// Manda lo que elegiste y después deja que la IA juegue mientras sea su turno.
+async function mandar(ruta) {
+  if (ocupado) return;
+  ocupado = true;
+  document.querySelectorAll('.botones button, button.carta').forEach(b => b.disabled = true);
+  try {
+    let s = await pedir(ruta);
+    while (s.turno === 'ia') {
+      dibujar(s);
+      const [nuevo] = await Promise.all([pedir('/ia'), new Promise(r => setTimeout(r, 700))]);
+      s = nuevo;
+    }
+    ocupado = false;
+    dibujar(s);
+  } catch (e) {
+    ocupado = false;
+    $('estado').textContent = window.juegoLocal
+      ? 'No se pudo seguir el juego. Revisá la conexión y recargá la página.'
+      : 'Se perdió la conexión con el juego. ¿Sigue abierto el programa?';
+  }
+}
+
+$('anotar').onsubmit = async e => {
+  e.preventDefault();
+  const ruta = `/marcar/${manoActual}/${encodeURIComponent($('nota').value)}`;
+  const r = window.juegoLocal ? await window.juegoLocal(ruta)
+    : await fetch(ruta, { method: 'POST', headers: { 'X-Truco': '1' } });
+  $('aviso').textContent = r.ok ? 'Anotada. La ves en el historial al terminar la mano.' : 'No se pudo anotar.';
+  if (r.ok) $('nota').value = '';
+};
+$('nueva').onclick = () => { if (confirm('¿Empezar una partida nueva? Se pierde la actual.')) mandar('/nueva'); };
+mandar('/estado');
+</script>
+</body>
+</html>
