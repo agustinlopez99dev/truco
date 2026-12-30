@@ -1,0 +1,9 @@
+target/
+# La estrategia (1,4 GB) y la versión web armada no van en el código.
+datos/
+dist/
+# Manos y notas de quien juega: quedan en su equipo.
+registros/
+.DS_Store
+._*
+.claude/settings.local.json

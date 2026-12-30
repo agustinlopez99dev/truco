@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "truco",
+      "runtimeExecutable": "cargo",
+      "runtimeArgs": ["run", "--release", "-p", "juego"],
+      "port": 8787
+    },
+    {
+      "name": "truco-web",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-I", "-m", "http.server", "8788", "--bind", "127.0.0.1", "--directory", "dist"],
+      "port": 8788
+    }
+  ]
+}

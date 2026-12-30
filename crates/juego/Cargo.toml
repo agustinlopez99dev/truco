@@ -1,0 +1,10 @@
+[package]
+name = "juego"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+arena.workspace = true
+cerebro.workspace = true
+motor.workspace = true
+rand.workspace = true

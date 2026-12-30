@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["crates/motor", "crates/arena", "crates/solver", "crates/cerebro", "crates/juego", "crates/web"]
+exclude = ["terceros/truco-solver"]
+
+[workspace.dependencies]
+motor = { path = "crates/motor" }
+solver = { path = "crates/solver" }
+cerebro = { path = "crates/cerebro" }
+arena = { path = "crates/arena" }
+rand = { version = "0.9", features = ["small_rng"] }
+rayon = "1"
+rustc-hash = "2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+[profile.test]
+opt-level = 2

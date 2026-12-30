@@ -1,0 +1,8 @@
+[package]
+name = "cerebro"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+motor.workspace = true
+truco-solver = { path = "../../terceros/truco-solver" }
